@@ -15,6 +15,7 @@ from .calls import CallSpec, CallSpecError, parse_call_spec
 from .config import load_servers
 from .overrides import SeverityConfigError, load_severity_overrides
 from .render import render_text
+from .sarif import render_sarif
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -38,6 +39,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--json", action="store_true", help="Print the machine-readable JSON report"
+    )
+    parser.add_argument(
+        "--format",
+        choices=["text", "json", "sarif"],
+        default=None,
+        help=(
+            "Output format: text, json or a SARIF 2.1.0 log for code scanning "
+            "(default: text). --json is an alias for --format json"
+        ),
     )
     parser.add_argument(
         "--no-probe",
@@ -99,6 +109,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             parser.error(str(exc))
     if (args.probe_calls or call_specs) and args.no_probe:
         parser.error("--probe-calls and --call cannot be combined with --no-probe")
+    output_format = args.format or "text"
+    if args.json:
+        if args.format is not None and args.format != "json":
+            parser.error(f"--json cannot be combined with --format {args.format}")
+        output_format = "json"
     cwd = Path(args.cwd).expanduser().resolve() if args.cwd else Path.cwd()
     home = Path(args.home).expanduser().resolve() if args.home else Path.home()
     try:
@@ -123,8 +138,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             call_specs=call_specs,
         )
         report["cwd"] = str(cwd)
-        if args.json:
+        if output_format == "json":
             print(json.dumps(report, indent=2, ensure_ascii=False))
+        elif output_format == "sarif":
+            print(json.dumps(render_sarif(report), indent=2, ensure_ascii=False))
         else:
             print(render_text(report))
     except KeyboardInterrupt:

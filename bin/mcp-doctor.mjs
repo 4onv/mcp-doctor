@@ -7,8 +7,9 @@ import { loadServers } from '../src/node/config.mjs';
 import { renderText } from '../src/node/render.mjs';
 import { loadSeverityOverrides } from '../src/node/overrides.mjs';
 import { CallSpecError, parseCallSpec } from '../src/node/calls.mjs';
+import { renderSarif } from '../src/node/sarif.mjs';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 const USAGE = `Usage: mcp-doctor [scan] [options]
 
 Audit local MCP server configs for context-token cost, suspicious tool
@@ -18,6 +19,7 @@ Cursor and VS Code configs.
 Options:
   --config PATH       Read this config file or directory (repeatable)
   --json              Print the machine-readable JSON report
+  --format FORMAT     Output format: text, json or sarif (default: text)
   --no-probe          List configured servers without launching or calling them
   --timeout-ms N      Total probe timeout per server in ms (default: 3000)
   --cwd PATH          Project directory to inspect (default: cwd)
@@ -42,6 +44,7 @@ function parseArgs(argv) {
 		command: null,
 		config: [],
 		json: false,
+		format: null,
 		noProbe: false,
 		timeoutMs: 3000,
 		cwd: null,
@@ -70,6 +73,15 @@ function parseArgs(argv) {
 		}
 		if (arg === '--json') {
 			options.json = true;
+			continue;
+		}
+		if (arg === '--format' || arg.startsWith('--format=')) {
+			const value = arg.startsWith('--format=') ? arg.slice('--format='.length) : argv[++i];
+			if (value === undefined) fail('missing value for --format');
+			if (!['text', 'json', 'sarif'].includes(value)) {
+				fail(`--format must be one of text, json, sarif (got ${JSON.stringify(value)})`);
+			}
+			options.format = value;
 			continue;
 		}
 		if (arg === '--no-probe') {
@@ -131,6 +143,13 @@ function parseArgs(argv) {
 	if ((options.probeCalls || options.callSpecs.length) && options.noProbe) {
 		fail('--probe-calls and --call cannot be combined with --no-probe');
 	}
+	options.outputFormat = options.format || 'text';
+	if (options.json) {
+		if (options.format !== null && options.format !== 'json') {
+			fail(`--json cannot be combined with --format ${options.format}`);
+		}
+		options.outputFormat = 'json';
+	}
 	return options;
 }
 
@@ -159,8 +178,13 @@ async function run(options) {
 		callSpecs: options.callSpecs,
 	});
 	report.cwd = cwd;
-	if (options.json) process.stdout.write(JSON.stringify(report, null, 2) + '\n');
-	else process.stdout.write(renderText(report) + '\n');
+	if (options.outputFormat === 'json') {
+		process.stdout.write(JSON.stringify(report, null, 2) + '\n');
+	} else if (options.outputFormat === 'sarif') {
+		process.stdout.write(JSON.stringify(renderSarif(report), null, 2) + '\n');
+	} else {
+		process.stdout.write(renderText(report) + '\n');
+	}
 	if (options.minGrade) {
 		const grade = String(report.summary.grade);
 		if (!GRADE_ORDER.includes(grade) || !meetsGrade(grade, options.minGrade)) {

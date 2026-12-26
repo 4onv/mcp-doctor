@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 (2026-12-26)
+
+- Add `--format text|json|sarif` to the Python and Node CLIs. `--json` keeps working as an alias for `--format json`; an unknown format or `--json` combined with `--format sarif` or `--format text` exits with code 2.
+- `--format sarif` writes a SARIF 2.1.0 log for GitHub Code Scanning: the `mcp-doctor` driver lists the security rules with default levels, and each finding becomes a result with `ruleId`, level (`high` → `error`, `medium` → `warning`, `low` → `note`), a message with the server, tool and evidence, and a location pointing at the server's config file.
+- SARIF results respect `.mcp-doctor.json` per-rule severity overrides (rules set to `off` are omitted) and never include values from `env`, `headers` or URL query strings.
+- Exit codes and `--min-grade` are unchanged across output formats. Python and Node SARIF output is identical.
+
 ## 0.2.0 (2026-12-25)
 
 - Add optional response payload measurement: `--probe-calls` calls tools that have no required arguments and are annotated `readOnlyHint: true`, and `--call SPEC` (repeatable; `server:tool`, `server:tool={"key":"val"}`, `tool` or `tool={...}`) calls a specific tool with `tools/call`.

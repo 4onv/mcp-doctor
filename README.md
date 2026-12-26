@@ -163,6 +163,39 @@ Calling a tool runs it on your server. `--probe-calls` relies on the server's ow
 
 `--json` prints a stable report with `schemaVersion`, `warnings`, `configs`, `servers` (public config, status, error, `latencyMs`, `initializeMs`, `toolsMs`, `toolCount`, `tokens`, per-tool summaries and findings), top-level `findings`, `summary` and `gradeReasons`.
 
+## SARIF output for code scanning
+
+`--format sarif` prints a [SARIF 2.1.0](https://docs.oasis-open.org/sarif/sarif/v2.1.0/sarif-v2.1.0.html) log, so security findings can be uploaded to GitHub Code Scanning. `--format text|json|sarif` selects the output format (default `text`), and `--json` remains an alias for `--format json`. An unknown format, or `--json` combined with `--format sarif` or `--format text`, exits with code 2.
+
+~~~bash
+mcp-doctor --config examples/sample-config.json --format sarif > mcp-doctor.sarif
+~~~
+
+- `runs[0].tool.driver` names `mcp-doctor` with its version and lists every security rule (`MCP-SEC-001` … `MCP-SEC-006`) with a short description and its default level.
+- Each security finding becomes one result with `ruleId`, `level`, a `message.text` containing the server name, tool name and evidence, and a location pointing at the config file that defined the server (relative to the project when possible, otherwise the server name).
+- Severities map to SARIF levels: `high` → `error`, `medium` → `warning`, `low` → `note`.
+- Per-rule severity overrides from `.mcp-doctor.json` are respected: rules set to `off` produce no results, and changed severities change the result level.
+- Result `properties` carry the `server`, `tool`, `severity` and `evidence`. Values from `env`, `headers` and URL query strings are never included.
+- Exit codes and `--min-grade` behave exactly as in text and JSON modes.
+
+Upload the log from a GitHub Actions workflow:
+
+~~~yaml
+permissions:
+  contents: read
+  security-events: write
+
+steps:
+  - uses: actions/checkout@v7
+  - run: npx --yes @oskerine/mcp-doctor --format sarif > mcp-doctor.sarif
+    continue-on-error: true
+  - uses: github/codeql-action/upload-sarif@v4
+    with:
+      sarif_file: mcp-doctor.sarif
+~~~
+
+The Python package works the same way: `uvx --from oskerine-mcp-doctor mcp-doctor --format sarif > mcp-doctor.sarif`.
+
 ## Development
 
 ~~~bash
