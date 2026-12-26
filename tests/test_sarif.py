@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -251,8 +252,11 @@ def test_normalize_artifact_uri() -> None:
     assert normalize_artifact_uri("/repo/sub/../.mcp.json", "/repo") == ".mcp.json"
     assert normalize_artifact_uri("./.mcp.json", "/repo") == ".mcp.json"
     assert normalize_artifact_uri("configs\\mcp.json", None) == "configs/mcp.json"
-    outside = normalize_artifact_uri("/home/me/.claude.json", "/repo")
-    assert outside.endswith("home/me/.claude.json") and outside.startswith("../")
+    # The result depends on the process working directory, so compare with relpath.
+    outside_path = Path(Path.cwd().anchor) / "srv" / "me" / ".claude.json"
+    outside = normalize_artifact_uri(str(outside_path), "/repo")
+    expected = os.path.relpath(outside_path, Path.cwd()).replace(os.sep, "/")
+    assert outside == expected
     assert not Path(outside).is_absolute()
 
 

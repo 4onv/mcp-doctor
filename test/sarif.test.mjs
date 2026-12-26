@@ -258,8 +258,10 @@ test('artifact URIs are normalized', () => {
 	assert.equal(normalizeArtifactUri('/repo/sub/../.mcp.json', '/repo'), '.mcp.json');
 	assert.equal(normalizeArtifactUri('./.mcp.json', '/repo'), '.mcp.json');
 	assert.equal(normalizeArtifactUri('configs\\mcp.json', null), 'configs/mcp.json');
-	const outside = normalizeArtifactUri('/home/me/.claude.json', '/repo');
-	assert.ok(outside.endsWith('home/me/.claude.json') && outside.startsWith('../'));
+	// The result depends on the process working directory, so compare with path.relative.
+	const outsidePath = path.join(path.parse(process.cwd()).root, 'srv', 'me', '.claude.json');
+	const outside = normalizeArtifactUri(outsidePath, '/repo');
+	assert.equal(outside, path.relative(process.cwd(), outsidePath).split(path.sep).join('/'));
 	assert.equal(path.isAbsolute(outside), false);
 });
 
