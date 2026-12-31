@@ -208,6 +208,12 @@ export async function analyzeServers(
 		score = graded.score;
 		grade = graded.grade;
 		reasons = graded.reasons;
+		if (warnings && warnings.length) {
+			const penalty = Math.min(40, 20 * warnings.length);
+			score = Math.max(0, score - penalty);
+			grade = gradeFromScore(score);
+			reasons.push('-' + penalty + ': invalid or unreadable configurations (' + warnings.length + ' warning(s))');
+		}
 	}
 	const report = {
 		schemaVersion: 1,

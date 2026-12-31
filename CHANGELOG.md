@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 (2026-12-31)
+
+- Security fix: mcp-doctor no longer prints credentials from malformed server URLs.
+- Malformed, unreadable or invalid configuration files now lower the grade, and runs with `--min-grade` fail when such a configuration is found. The Python and Node CLIs behave the same way.
+
 ## 0.3.0 (2026-12-26)
 
 - Add `--format text|json|sarif` to the Python and Node CLIs. `--json` keeps working as an alias for `--format json`; an unknown format or `--json` combined with `--format sarif` or `--format text` exits with code 2.

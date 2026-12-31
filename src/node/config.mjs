@@ -1,17 +1,19 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { isStandardHttpUrl, redactUrl } from './redact.mjs';
 
 /** Read JSON / JSONC / common TOML configs used by Claude Code, Cursor, Codex and Claude Desktop. */
 
 const VAR_RE = /\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g;
 
 function publicUrl(url) {
+	if (!isStandardHttpUrl(url)) return redactUrl(url);
 	try {
 		const parsed = new URL(url);
 		return parsed.origin + parsed.pathname;
 	} catch {
-		return '<invalid url>';
+		return redactUrl(url);
 	}
 }
 
@@ -400,7 +402,10 @@ function selectProjects(projects, cwd, allProjects) {
 }
 
 function collectBlock(block, { source, scope, filePath, cwd, home, servers, warnings }) {
-	if (!block || typeof block !== 'object' || Array.isArray(block)) return;
+	if (!block || typeof block !== 'object' || Array.isArray(block)) {
+		warnings.push(filePath + ': invalid configuration: servers must be an object');
+		return;
+	}
 	for (const [name, raw] of Object.entries(block)) {
 		if (isDisabled(raw)) continue;
 		const server = serverFromEntry(name, raw, source, scope);
@@ -412,16 +417,36 @@ function collectBlock(block, { source, scope, filePath, cwd, home, servers, warn
 function readJson(filePath, scope, { cwd, home, allProjects }) {
 	const servers = [];
 	const warnings = [];
+	let text;
+	try {
+		text = fs.readFileSync(filePath, 'utf8');
+	} catch (error) {
+		return { servers, warnings: [filePath + ': ' + error.message] };
+	}
 	let data;
 	try {
-		data = parseJsonc(fs.readFileSync(filePath, 'utf8'));
-	} catch (error) {
-		return { servers, warnings: [`${filePath}: ${error.message}`] };
+		data = parseJsonc(text);
+	} catch {
+		return { servers, warnings: [filePath + ': invalid JSON configuration'] };
 	}
 	if (!data || typeof data !== 'object' || Array.isArray(data)) {
 		return { servers, warnings: [`${filePath}: expected a JSON object`] };
 	}
-	collectBlock(data.mcpServers || data.servers || {}, {
+	const isObject = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
+	let block = {};
+	for (const key of ['mcpServers', 'servers']) {
+		if (Object.hasOwn(data, key) && !isObject(data[key])) {
+			warnings.push(filePath + ": invalid configuration: '" + key + "' must be an object");
+		}
+	}
+	for (const key of ['mcpServers', 'servers']) {
+		const candidate = data[key];
+		if (Object.hasOwn(data, key) && isObject(candidate) && Object.keys(candidate).length) {
+			block = candidate;
+			break;
+		}
+	}
+	collectBlock(block, {
 		source: String(filePath),
 		scope,
 		filePath,
@@ -433,6 +458,7 @@ function readJson(filePath, scope, { cwd, home, allProjects }) {
 	if (data.projects && typeof data.projects === 'object' && !Array.isArray(data.projects)) {
 		for (const [projectPath, project] of selectProjects(data.projects, cwd, allProjects)) {
 			if (!project || typeof project !== 'object') continue;
+			if (!Object.hasOwn(project, 'mcpServers')) continue;
 			collectBlock(project.mcpServers, {
 				source: String(filePath),
 				scope: `project:${projectPath}`,

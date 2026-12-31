@@ -18,6 +18,7 @@ from typing import Any
 
 from .calls import PlannedCall, call_request, should_invoke
 from .config import ServerConfig
+from .redact import has_userinfo, is_standard_http_url, redact_error, redact_url
 
 PROTOCOL_VERSION = "2024-11-05"
 CLIENT_INFO = {"name": "mcp-doctor", "version": "0.2.0"}
@@ -318,7 +319,9 @@ def _probe_http(
                 if returned_session:
                     session_id = returned_session
         except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")[:200]
+            detail = redact_error(
+                exc.read().decode("utf-8", errors="replace"), cfg.url or "", cfg.headers
+            )[:200]
             raise ProbeError(f"HTTP {exc.code}" + (f": {detail}" if detail else "")) from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise ProbeError(str(exc)) from exc
@@ -392,6 +395,32 @@ def _probe_http(
         )
     except ProbeError as exc:
         return ProbeResult("error", str(exc), latency_ms=_ms(start))
+    except Exception as exc:
+        return ProbeResult("error", str(exc) or type(exc).__name__, latency_ms=_ms(start))
+
+
+def _redacted_http_probe(
+    cfg: ServerConfig, timeout_ms: int, planner: CallPlanner | None = None
+) -> ProbeResult:
+    url = cfg.url or ""
+    if url and not is_standard_http_url(url):
+        return ProbeResult(
+            "error", f"invalid or unsupported server URL: {redact_url(url)}", latency_ms=0
+        )
+    if url and has_userinfo(url):
+        return ProbeResult(
+            "error",
+            f"server URL must not include credentials; use headers: {redact_url(url)}",
+            latency_ms=0,
+        )
+    result = _probe_http(cfg, timeout_ms, planner)
+    if url:
+        if result.error:
+            result.error = redact_error(result.error, url, cfg.headers)
+        for outcome in result.call_outcomes:
+            if outcome and outcome.get("error"):
+                outcome["error"] = redact_error(str(outcome["error"]), url, cfg.headers)
+    return result
 
 
 def probe_server(
@@ -404,5 +433,5 @@ def probe_server(
     if cfg.transport == "stdio":
         return _probe_stdio(cfg, timeout_ms, planner)
     if cfg.transport == "http":
-        return _probe_http(cfg, timeout_ms, planner)
+        return _redacted_http_probe(cfg, timeout_ms, planner)
     return ProbeResult("error", f"unsupported transport: {cfg.transport}")

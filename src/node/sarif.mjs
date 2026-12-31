@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { RULE_SEVERITIES } from './security.mjs';
 
-export const VERSION = '0.3.0';
+export const VERSION = '0.3.1';
 export const SARIF_SCHEMA = 'https://json.schemastore.org/sarif-2.1.0.json';
 export const SARIF_VERSION = '2.1.0';
 export const TOOL_NAME = 'mcp-doctor';

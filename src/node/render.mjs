@@ -69,6 +69,9 @@ export function renderText(report) {
 	if (summary.servers === 0) {
 		lines.push('mcp-doctor: no MCP server configurations found.');
 		for (const warning of report.warnings || []) lines.push(`  warning: ${warning}`);
+		if (report.warnings && report.warnings.length && summary.grade !== 'N/A') {
+			lines.push('Grade: ' + summary.grade + ' (' + summary.score + '/100)');
+		}
 		lines.push('Looked at project configs (.mcp.json, .cursor/mcp.json, .vscode/mcp.json, .codex/config.toml)');
 		lines.push('and user configs (~/.claude.json, ~/.cursor/mcp.json, ~/.codex/config.toml, Claude Desktop).');
 		return lines.join('\n');

@@ -109,7 +109,9 @@ Score starts at 100 and subtracts:
 - latency: −8 per server ≥2 s, −4 per server 1–2 s (capped at −20);
 - unreachable servers: −10 each (capped at −30).
 
-A: 90+, B: 80+, C: 70+, D: 60+, otherwise F. Use `--min-grade B` as a CI gate.
+Each configuration warning subtracts 20 points, up to 40.
+
+A: 90+, B: 80+, C: 70+, D: 60+, otherwise F. Use `--min-grade B` as a CI gate. With `--min-grade`, any configuration warning makes the run exit with code 1.
 
 ## Per-rule severity overrides
 

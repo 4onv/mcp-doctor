@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { performance } from 'node:perf_hooks';
 import { callRequest, shouldInvoke } from './calls.mjs';
+import { hasUserinfo, isStandardHttpUrl, redactError, redactUrl } from './redact.mjs';
 
 export const PROTOCOL_VERSION = '2024-11-05';
 const CLIENT_INFO = { name: 'mcp-doctor', version: '0.2.0' };
@@ -270,7 +271,7 @@ async function probeHttp(cfg, timeoutMs, planner) {
 		const returnedSession = response.headers.get('mcp-session-id');
 		if (returnedSession) sessionId = returnedSession;
 		if (!response.ok) {
-			throw new ProbeError(`HTTP ${response.status}` + (text ? `: ${text.slice(0, 200)}` : ''));
+			throw new ProbeError(`HTTP ${response.status}` + (text ? `: ${redactError(text, cfg.url, cfg.headers).slice(0, 200)}` : ''));
 		}
 		if (expectedId === null) return {};
 		const message = jsonOrSse(text, expectedId);
@@ -349,8 +350,42 @@ async function probeHttp(cfg, timeoutMs, planner) {
 	}
 }
 
+async function redactedHttpProbe(cfg, timeoutMs, planner) {
+	const url = cfg.url || '';
+	if (url && !isStandardHttpUrl(url)) {
+		return {
+			status: 'error',
+			error: 'invalid or unsupported server URL: ' + redactUrl(url),
+			tools: [],
+			initializeMs: null,
+			toolsMs: null,
+			latencyMs: 0,
+		};
+	}
+	if (url && hasUserinfo(url)) {
+		return {
+			status: 'error',
+			error: 'server URL must not include credentials; use headers: ' + redactUrl(url),
+			tools: [],
+			initializeMs: null,
+			toolsMs: null,
+			latencyMs: 0,
+		};
+	}
+	const result = await probeHttp(cfg, timeoutMs, planner);
+	if (url) {
+		if (result.error) result.error = redactError(result.error, url, cfg.headers);
+		for (const outcome of result.callOutcomes || []) {
+			if (outcome && outcome.error) {
+				outcome.error = redactError(String(outcome.error), url, cfg.headers);
+			}
+		}
+	}
+	return result;
+}
+
 export async function probeServer(cfg, timeoutMs = 3000, planner = null) {
 	if (cfg.transport === 'stdio') return probeStdio(cfg, timeoutMs, planner);
-	if (cfg.transport === 'http') return probeHttp(cfg, timeoutMs, planner);
+	if (cfg.transport === 'http') return redactedHttpProbe(cfg, timeoutMs, planner);
 	return { status: 'error', error: `unsupported transport: ${cfg.transport}`, tools: [], initializeMs: null, toolsMs: null, latencyMs: null };
 }

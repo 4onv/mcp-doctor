@@ -147,6 +147,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("mcp-doctor: interrupted", file=sys.stderr)
         return 130
+    if args.min_grade and warnings:
+        print(
+            f"mcp-doctor: invalid or unreadable configuration ({len(warnings)} warning(s))",
+            file=sys.stderr,
+        )
+        return 1
     if args.min_grade:
         grade = str(report["summary"]["grade"])
         if grade not in GRADE_ORDER or not meets_grade(grade, args.min_grade):

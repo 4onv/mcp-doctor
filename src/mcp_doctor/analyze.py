@@ -236,6 +236,13 @@ def analyze_servers(
     low = sum(1 for f in findings if f.get("severity") == "low")
     if probe:
         score, grade, reasons = grade_report(servers, total_tokens, findings)
+        if warnings:
+            penalty = min(40, 20 * len(warnings))
+            score = max(0, score - penalty)
+            grade = grade_from_score(score)
+            reasons.append(
+                f"-{penalty}: invalid or unreadable configurations ({len(warnings)} warning(s))"
+            )
     else:
         score, grade, reasons = 0, "N/A", ["probes were skipped; no grade computed"]
     summary: dict[str, Any] = {

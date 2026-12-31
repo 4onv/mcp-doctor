@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
+from .redact import is_standard_http_url, redact_url
+
 _VAR_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 
 
@@ -49,6 +51,8 @@ class ServerConfig:
 
 
 def _public_url(url: str) -> str:
+    if not is_standard_http_url(url):
+        return redact_url(url)
     try:
         parts = urlsplit(url)
         host = parts.hostname or ""
@@ -56,7 +60,7 @@ def _public_url(url: str) -> str:
             host = f"{host}:{parts.port}"
         return urlunsplit((parts.scheme, host, parts.path, "", ""))
     except ValueError:
-        return "<invalid url>"
+        return redact_url(url)
 
 
 def strip_jsonc(text: str) -> str:
@@ -292,6 +296,7 @@ def _collect_block(
     warnings: list[str],
 ) -> None:
     if not isinstance(block, dict):
+        warnings.append(f"{path}: invalid configuration: servers must be an object")
         return
     for name, raw in block.items():
         if _is_disabled(raw):
@@ -320,7 +325,16 @@ def _read_json(
     if not isinstance(data, dict):
         return [], [f"{path}: expected a JSON object"]
     source = str(path)
-    block = data.get("mcpServers") or data.get("servers") or {}
+    selected: dict[str, Any] = {}
+    for key in ("mcpServers", "servers"):
+        if key in data and not isinstance(data[key], dict):
+            warnings.append(f"{path}: invalid configuration: '{key}' must be an object")
+    for key in ("mcpServers", "servers"):
+        candidate = data.get(key)
+        if isinstance(candidate, dict) and candidate:
+            selected = candidate
+            break
+    block = selected
     _collect_block(
         block,
         source=source,
@@ -335,6 +349,8 @@ def _read_json(
     if isinstance(projects, dict):
         for project_path, project in _select_projects(projects, cwd, all_projects):
             if not isinstance(project, dict):
+                continue
+            if "mcpServers" not in project:
                 continue
             project_block = project.get("mcpServers")
             _collect_block(

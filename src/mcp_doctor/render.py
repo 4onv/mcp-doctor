@@ -82,6 +82,8 @@ def render_text(report: dict[str, Any]) -> str:
         lines.append("mcp-doctor: no MCP server configurations found.")
         if report.get("warnings"):
             lines.extend(f"  warning: {warning}" for warning in report["warnings"])
+            if summary["grade"] != "N/A":
+                lines.append(f"Grade: {summary['grade']} ({summary['score']}/100)")
         lines.append(
             "Looked at project configs (.mcp.json, .cursor/mcp.json, .vscode/mcp.json, "
             ".codex/config.toml)"

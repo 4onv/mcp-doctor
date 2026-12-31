@@ -9,7 +9,7 @@ import { loadSeverityOverrides } from '../src/node/overrides.mjs';
 import { CallSpecError, parseCallSpec } from '../src/node/calls.mjs';
 import { renderSarif } from '../src/node/sarif.mjs';
 
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const USAGE = `Usage: mcp-doctor [scan] [options]
 
 Audit local MCP server configs for context-token cost, suspicious tool
@@ -184,6 +184,12 @@ async function run(options) {
 		process.stdout.write(JSON.stringify(renderSarif(report), null, 2) + '\n');
 	} else {
 		process.stdout.write(renderText(report) + '\n');
+	}
+	if (options.minGrade && loaded.warnings.length) {
+		process.stderr.write(
+			'mcp-doctor: invalid or unreadable configuration (' + loaded.warnings.length + ' warning(s))' + String.fromCharCode(10)
+		);
+		return 1;
 	}
 	if (options.minGrade) {
 		const grade = String(report.summary.grade);
